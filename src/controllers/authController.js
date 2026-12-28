@@ -1,5 +1,6 @@
 import User from '../models/User.js'
 import bcrypt from 'bcryptjs';
+import generateToken from '../utils/generateToken.js';
 const registerUser = async(req,res)=>{
     const{name,email,password} = req.body ?? {};
     if(typeof name!=="string" ||
@@ -113,4 +114,90 @@ return res.status(201).json({
         })
     }
 }
-export {registerUser};
+const loginUser = async(req,res)=>{
+    const {email,password} = req.body ?? {};
+    if(
+        typeof email!== "string"||
+        typeof password!=="string"
+    ){
+        return res.status(400).json({
+            success: false,
+            message: "send valid type of email and password",
+            data: null,
+            error: {
+                code: "INVALID_FIELD_TYPE"
+            }
+        })
+    }
+    const normalizedEmail = email.trim().toLowerCase();
+    if( !normalizedEmail || !password.trim()){
+        return res.status(400).json({
+            success: false,
+            message: "email and password are required",
+            data: null,
+            error: {
+                code: "MISSING_FIELDS"
+            }
+        })
+    }
+    try{
+        const realUser = await User.findOne({
+        email : normalizedEmail,
+        isDeleted: false
+    })
+    if(!realUser){
+        return res.status(401).json({
+            success: false,
+            message: "Invalid email or Password",
+            data: null,
+            error: {
+                code: "INVALID_CREDENTIALS"
+            }
+        })
+    }
+    const isPasswordCorrect = await bcrypt.compare(
+        password,realUser.passwordHash
+    )
+    if(!isPasswordCorrect){
+         return res.status(401).json({
+            success: false,
+            message: "Invalid email or Password",
+            data: null,
+            error: {
+                code: "INVALID_CREDENTIALS"
+            }
+        })
+    }
+    const token = generateToken(realUser._id);
+    res.cookie("token",token,{
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 60*60*1000
+    })
+    return res.status(200).json({
+        success: true,
+        message: "login successful",
+        data: {
+            user: {
+                id: realUser._id,
+            name: realUser.name,
+            email: realUser.email
+            }
+        },
+        error: null
+    })
+    }
+    catch(error){
+        console.error("Login error: ",error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+            data: null,
+            error: {
+                code: "INTERNAL_SERVER_ERROR"
+            }
+        })
+    }
+}
+export {registerUser,loginUser};
