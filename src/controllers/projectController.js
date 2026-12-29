@@ -1,4 +1,5 @@
 import Project from '../models/Project.js';
+import mongoose from 'mongoose';
 console.log("CreateProject controller reached");
 export const createProject = async(req,res)=>{
     if(!req.body || typeof req.body!== "object" || Array.isArray(req.body)){
@@ -166,6 +167,61 @@ export const getAllProjects = async(req,res)=>{
     })
   }
    catch(error){
+        console.error(error);
+        return res.status(500).json({
+            success: false,
+            message: "internal server error",
+            data: null,
+            error: {
+                code: "INTERNAL_SERVER_ERROR"
+            }
+        })
+    }
+}
+export const getSingleProject = async(req,res)=>{
+    try{
+        const projectId = req.params.projectId;
+    if(!mongoose.isValidObjectId(projectId)){
+        return res.status(400).json({
+            success: false,
+            message: "Please provide a valid projectId",
+            data: null,
+            error: {
+                code: "INVALID_PROJECT_ID"
+            }
+        })
+    }
+    const project = await Project.findOne({
+        _id: projectId,
+        owner: req.user.userId,
+        isDeleted: false
+    });
+    if(!project){
+        return res.status(404).json({
+            success: false,
+            message: "project not found",
+            data: null,
+            error: {
+                code: "PROJECT_NOT_FOUND"
+            }
+        })
+    }
+    const formattedProject = {
+         id: project._id,
+    name: project.name,
+    description: project.description,
+    createdAt: project.createdAt
+    };
+    return res.status(200).json({
+        success: true,
+        message: "Project fetched successfully",
+        data: {
+            project: formattedProject
+        },
+        error: null
+    })
+    }
+    catch(error){
         console.error(error);
         return res.status(500).json({
             success: false,
