@@ -1,6 +1,6 @@
 import Project from '../models/Project.js';
 console.log("CreateProject controller reached");
-const createProject = async(req,res)=>{
+export const createProject = async(req,res)=>{
     if(!req.body || typeof req.body!== "object" || Array.isArray(req.body)){
         return res.status(400).json({
             success: false,
@@ -103,5 +103,77 @@ const createProject = async(req,res)=>{
         })
     }
 }
-
-export default createProject;
+export const getAllProjects = async(req,res)=>{
+  try{
+     const rawPage = req.query.page;
+   const rawLimit = req.query.limit;
+   const page = rawPage===undefined? 1 : Number(rawPage);
+   const limit = rawLimit===undefined? 10 : Number(rawLimit);
+   if(!Number.isInteger(page) ||
+      !Number.isInteger(limit) ||
+      page<=0 || limit<=0){
+        return res.status(400).json({
+            success: false,
+            message: "Page and limit must be positive integers",
+            data: null,
+            error: {
+                code : "INVALID_PAGINATION_VALUES"
+            }
+        })
+    }
+    if(limit>100){
+        return res.status(400).json({
+            success: false,
+            message: "limit should not exceed 100",
+            data: null,
+            error: {
+                code: "LIMIT_EXCEEDED"
+            }
+        })
+    }
+    const skip = (page-1)*limit;
+    const projects = await Project.find({
+        owner : req.user.userId,
+        isDeleted: false
+    })
+    .sort({createdAt: -1})
+    .skip(skip)
+    .limit(limit);
+    const formattedProjects = projects.map(project => ({
+    id: project._id,
+    name: project.name,
+    description: project.description,
+    createdAt: project.createdAt
+}));
+    const totalProjects = await Project.countDocuments({
+        owner: req.user.userId,
+        isDeleted: false
+    });
+    const totalPages = Math.ceil(totalProjects/limit);
+    return res.status(200).json({
+        success: true,
+        message: "Projects fetched successfully",
+        data: {
+            projects: formattedProjects,
+            pagination: {
+                currentPage: page,
+                limit: limit,
+                totalProjects: totalProjects,
+                totalPages: totalPages
+            }
+        },
+        error: null
+    })
+  }
+   catch(error){
+        console.error(error);
+        return res.status(500).json({
+            success: false,
+            message: "internal server error",
+            data: null,
+            error: {
+                code: "INTERNAL_SERVER_ERROR"
+            }
+        })
+    }
+}
