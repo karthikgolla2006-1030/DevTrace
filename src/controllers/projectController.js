@@ -233,3 +233,143 @@ export const getSingleProject = async(req,res)=>{
         })
     }
 }
+export const updateProject = async(req,res)=>{
+     const projectId = req.params.projectId;
+    if(!mongoose.isValidObjectId(projectId)){
+        return res.status(400).json({
+            success: false,
+            message: "Please provide a valid projectId",
+            data: null,
+            error: {
+                code: "INVALID_PROJECT_ID"
+            }
+        })
+    }
+    if (Object.keys(req.body ?? {}).length === 0) {
+    return res.status(400).json({
+        success: false,
+        message: "Please provide at least one field to update",
+        data: null,
+        error: {
+            code: "EMPTY_UPDATE_BODY"
+        }
+    });
+    }
+
+    const allowedFields = ["name", "description"];
+
+    const invalidFields = Object.keys(req.body).filter(
+    field => !allowedFields.includes(field)
+    );
+    if(invalidFields.length>0){
+        return res.status(400).json({
+            success: false,
+            message: "please provide valid fields",
+            data: null,
+            error: {
+                code: "INVALID_FIELDS"
+            }
+        })
+    }
+    if("name" in req.body){
+        if(typeof req.body.name!=="string"){
+           return res.status(400).json({
+            success: false,
+            message: "Project name must be a string",
+            data: null,
+            error: {
+                code: "INVALID_PROJECT_NAME"
+            }
+        });
+        }
+        const name = req.body.name.trim();
+        if(name.length===0){
+             return res.status(400).json({
+            success: false,
+            message: "Project name cannot be empty",
+            data: null,
+            error: {
+                code: "MISSING_PROJECT_NAME"
+            }
+        });
+        }
+        req.body.name = name;
+    }
+    if("description" in req.body){
+        if(typeof req.body.description !== "string"){
+            return res.status(400).json({
+            success: false,
+            message: "Description must be a string",
+            data: null,
+            error: {
+                code: "INVALID_PROJECT_DESCRIPTION"
+            }
+        });
+        }
+        req.body.description = req.body.description.trim();
+    }
+    const updateData = {};
+    if("name" in req.body){
+        updateData.name = req.body.name;
+    }
+    if("description" in req.body){
+        updateData.description = req.body.description;
+    }
+    try{
+        const updatedProject = await Project.findOneAndUpdate(
+    {
+        owner: req.user.userId,
+        _id: projectId,
+        isDeleted: false
+    },
+    { $set: updateData },
+    { new: true, runValidators: true }
+);
+if (!updatedProject) {
+    return res.status(404).json({
+        success: false,
+        message: "Project not found",
+        data: null,
+        error: {
+            code: "PROJECT_NOT_FOUND"
+        }
+    });
+}
+const formattedProject = {
+    id: updatedProject._id,
+    name: updatedProject.name,
+    description: updatedProject.description,
+    createdAt: updatedProject.createdAt
+};
+    return res.status(200).json({
+        success: true,
+        message: "Project updated successfully",
+        data: {
+            project: formattedProject
+        },
+        error: null
+    })
+    }
+    catch(error){
+        if(error.code===11000){
+            return res.status(409).json({
+             "success": false,
+             "message": "A project with this name already exists",
+             "data": null,
+             "error": {
+            "code": "PROJECT_ALREADY_EXISTS"
+            }
+          })
+        }
+        console.error(error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+            data: null,
+            error: {
+                code: "INTERNAL_SERVER_ERROR"
+            }
+        })
+    }
+    
+}
