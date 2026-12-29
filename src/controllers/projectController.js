@@ -373,3 +373,59 @@ const formattedProject = {
     }
     
 }
+export const deleteProject = async(req,res)=>{
+    const projectId = req.params.projectId;
+    if(!mongoose.isValidObjectId(projectId)){
+        return res.status(400).json({
+            success: false,
+            message: "Please provide a valid projectId",
+            data: null,
+            error: {
+                code: "INVALID_PROJECT_ID"
+            }
+        })
+    }
+    try{
+        const projectToDelete = await Project.findOneAndUpdate({
+        owner: req.user.userId,
+        _id: projectId,
+        isDeleted: false
+    },
+    {$set: {isDeleted: true, deletedAt: new Date()}},
+    {new: true, runValidators: true}
+);
+if (!projectToDelete) {
+    return res.status(404).json({
+        success: false,
+        message: "Project not found",
+        data: null,
+        error: {
+            code: "PROJECT_NOT_FOUND"
+        }
+    });
+}
+const formattedProject = {
+    id: projectToDelete._id,
+    name: projectToDelete.name
+}
+return res.status(200).json({
+    success: true,
+    message: "Project is soft-deleted successfully",
+    data: {
+        project: formattedProject
+    },
+    error: null
+});
+    }
+    catch(error){
+        console.error("Delete project error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "internal server error",
+            data: null,
+            error: {
+                code: "INTERNAL_SERVER_ERROR"
+            }
+        })
+    }
+}
