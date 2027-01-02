@@ -1,6 +1,10 @@
 import Project from '../models/Project.js';
 import mongoose from 'mongoose';
-console.log("CreateProject controller reached");
+import { createProjectService } from '../services/projectService.js';
+import { getAllProjectsService } from '../services/projectService.js';
+import { getSingleProjectService } from '../services/projectService.js';
+import { updateProjectService } from '../services/projectService.js';
+import { deleteProjectService } from '../services/projectService.js';
 export const createProject = async(req,res)=>{
     if(!req.body || typeof req.body!== "object" || Array.isArray(req.body)){
         return res.status(400).json({
@@ -48,28 +52,22 @@ export const createProject = async(req,res)=>{
         })
     }
     try{
-        console.log("Before findOne");
-        const existingProject = await Project.findOne({
-        owner : req.user.userId,
-        name : normalizedName,
-        isDeleted: false
+       const newProject = await createProjectService({
+    ownerId: req.user.userId,
+    name: normalizedName,
+    description: normalizedDescription
+});
+
+if (!newProject) {
+    return res.status(409).json({
+        success: false,
+        message: "Project with this name already exists",
+        data: null,
+        error: {
+            code: "DUPLICATE_PROJECT"
+        }
     });
-    console.log("After findOne");
-    if(existingProject){
-        return res.status(409).json({
-            success: false,
-            message: "an active project with this name already exists",
-            data: null,
-            error: {
-                code: "PROJECT_ALREADY_EXISTS"
-            }
-        })
-    }
-    const newProject = await Project.create({
-        owner : req.user.userId,
-        name: normalizedName,
-        description: normalizedDescription
-    })
+}
     return res.status(201).json({
         success: true,
         message: "Project created successfully",
@@ -133,23 +131,17 @@ export const getAllProjects = async(req,res)=>{
         })
     }
     const skip = (page-1)*limit;
-    const projects = await Project.find({
-        owner : req.user.userId,
-        isDeleted: false
-    })
-    .sort({createdAt: -1})
-    .skip(skip)
-    .limit(limit);
+    const { projects, totalProjects } = await getAllProjectsService({
+    ownerId: req.user.userId,
+    skip,
+    limit
+});
     const formattedProjects = projects.map(project => ({
     id: project._id,
     name: project.name,
     description: project.description,
     createdAt: project.createdAt
 }));
-    const totalProjects = await Project.countDocuments({
-        owner: req.user.userId,
-        isDeleted: false
-    });
     const totalPages = Math.ceil(totalProjects/limit);
     return res.status(200).json({
         success: true,
@@ -191,11 +183,10 @@ export const getSingleProject = async(req,res)=>{
             }
         })
     }
-    const project = await Project.findOne({
-        _id: projectId,
-        owner: req.user.userId,
-        isDeleted: false
-    });
+    const project = await getSingleProjectService({
+    projectId,
+    ownerId: req.user.userId
+});
     if(!project){
         return res.status(404).json({
             success: false,
@@ -316,15 +307,11 @@ export const updateProject = async(req,res)=>{
         updateData.description = req.body.description;
     }
     try{
-        const updatedProject = await Project.findOneAndUpdate(
-    {
-        owner: req.user.userId,
-        _id: projectId,
-        isDeleted: false
-    },
-    { $set: updateData },
-    { new: true, runValidators: true }
-);
+       const updatedProject = await updateProjectService({
+    projectId,
+    ownerId: req.user.userId,
+    updateData
+});
 if (!updatedProject) {
     return res.status(404).json({
         success: false,
@@ -386,14 +373,10 @@ export const deleteProject = async(req,res)=>{
         })
     }
     try{
-        const projectToDelete = await Project.findOneAndUpdate({
-        owner: req.user.userId,
-        _id: projectId,
-        isDeleted: false
-    },
-    {$set: {isDeleted: true, deletedAt: new Date()}},
-    {new: true, runValidators: true}
-);
+       const projectToDelete = await deleteProjectService({
+    projectId,
+    ownerId: req.user.userId
+});
 if (!projectToDelete) {
     return res.status(404).json({
         success: false,
